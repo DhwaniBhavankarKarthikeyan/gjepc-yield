@@ -1,0 +1,663 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GemMind — AI Cut Optimiser</title>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,600;1,300;1,400&family=DM+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --void:#080a0f; --deep:#0d1118; --surface:#131820; --card:#181f2a;
+    --border:#1e2835; --border-bright:#2a3a4f;
+    --gold:#c9a84c; --gold-light:#e8c97a; --gold-dim:#7a5f2a;
+    --ice:#a8d4e6; --ice-dim:#3a6578;
+    --text:#e2ddd6; --text-dim:#7a7d82; --text-muted:#3a3f48;
+    --emerald:#4db896; --ruby:#e05a5a; --green:#2e7d4f;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;}
+  body{background:var(--void);color:var(--text);font-family:'DM Mono',monospace;font-size:13px;min-height:100vh;overflow-x:hidden;}
+  body::before{content:'';position:fixed;inset:0;background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.025'/%3E%3C/svg%3E");pointer-events:none;z-index:999;opacity:0.5;}
+  .grid-bg{position:fixed;inset:0;background-image:linear-gradient(rgba(201,168,76,0.025) 1px,transparent 1px),linear-gradient(90deg,rgba(201,168,76,0.025) 1px,transparent 1px);background-size:64px 64px;pointer-events:none;}
+
+  /* HEADER */
+  header{border-bottom:1px solid var(--border);padding:0 40px;height:64px;display:flex;align-items:center;justify-content:space-between;background:linear-gradient(180deg,rgba(201,168,76,0.05) 0%,transparent 100%);gap:20px;}
+  .logo{display:flex;align-items:baseline;gap:12px;flex-shrink:0;}
+  .logo-name{font-family:'Cormorant Garamond',serif;font-size:24px;font-weight:300;letter-spacing:0.08em;color:var(--gold-light);}
+  .logo-sub{font-size:10px;letter-spacing:0.22em;text-transform:uppercase;color:var(--text-dim);}
+  .api-area{display:flex;align-items:center;gap:10px;flex:1;justify-content:flex-end;}
+  .api-label{font-size:9px;letter-spacing:0.2em;text-transform:uppercase;color:var(--text-dim);white-space:nowrap;}
+  .api-input{background:var(--surface);border:1px solid var(--border-bright);border-radius:2px;padding:7px 14px;color:var(--text);font-family:'DM Mono',monospace;font-size:11px;width:280px;outline:none;letter-spacing:0.04em;transition:border-color 0.2s;}
+  .api-input:focus{border-color:var(--gold-dim);}
+  .api-input::placeholder{color:var(--text-muted);}
+  .free-badge{background:rgba(46,125,79,0.15);border:1px solid var(--green);border-radius:2px;padding:4px 10px;font-size:9px;letter-spacing:0.18em;text-transform:uppercase;color:#4db896;white-space:nowrap;}
+
+  /* LAYOUT */
+  main{display:grid;grid-template-columns:390px 1fr;min-height:calc(100vh - 64px);}
+
+  /* LEFT */
+  .left-panel{border-right:1px solid var(--border);padding:34px 30px;display:flex;flex-direction:column;gap:26px;background:linear-gradient(180deg,var(--deep) 0%,var(--void) 100%);}
+  .panel-label{font-size:9px;letter-spacing:0.28em;text-transform:uppercase;color:var(--gold-dim);margin-bottom:12px;display:flex;align-items:center;gap:8px;}
+  .panel-label::after{content:'';flex:1;height:1px;background:var(--border);}
+
+  .upload-zone{border:1px dashed var(--border-bright);border-radius:4px;aspect-ratio:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;cursor:pointer;transition:all 0.3s;position:relative;overflow:hidden;background:var(--surface);}
+  .upload-zone:hover{border-color:var(--gold-dim);background:rgba(201,168,76,0.03);}
+  .upload-zone.drag-over{border-color:var(--gold);}
+  .upload-zone.has-image{border-style:solid;border-color:var(--border-bright);}
+  .upload-zone img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0.85;}
+  .upload-overlay{position:absolute;inset:0;background:linear-gradient(180deg,transparent 55%,rgba(8,10,15,0.92) 100%);pointer-events:none;}
+  .upload-text{text-align:center;color:var(--text-dim);font-size:11px;line-height:1.9;position:relative;z-index:1;}
+  .upload-text strong{display:block;color:var(--text);font-size:12px;font-weight:400;margin-bottom:2px;}
+  .image-label{position:absolute;bottom:10px;left:10px;right:10px;font-size:10px;letter-spacing:0.1em;color:var(--gold-light);text-transform:uppercase;display:none;z-index:2;}
+  .has-image .image-label{display:block;}
+  input[type="file"]{display:none;}
+
+  .params-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+  .param-field{display:flex;flex-direction:column;gap:5px;}
+  .param-field.full{grid-column:1/-1;}
+  .param-label{font-size:9px;letter-spacing:0.2em;text-transform:uppercase;color:var(--text-dim);}
+  .param-input{background:var(--surface);border:1px solid var(--border);border-radius:2px;padding:9px 11px;color:var(--text);font-family:'DM Mono',monospace;font-size:12px;width:100%;transition:border-color 0.2s;outline:none;appearance:none;}
+  .param-input:focus{border-color:var(--gold-dim);}
+  select.param-input{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%237a7d82'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 10px center;padding-right:28px;cursor:pointer;}
+  select.param-input option{background:var(--deep);}
+
+  .analyse-btn{width:100%;padding:15px;background:transparent;border:1px solid var(--gold-dim);color:var(--gold-light);font-family:'DM Mono',monospace;font-size:10px;letter-spacing:0.25em;text-transform:uppercase;cursor:pointer;transition:all 0.3s;position:relative;overflow:hidden;border-radius:2px;}
+  .analyse-btn::before{content:'';position:absolute;inset:0;background:linear-gradient(135deg,rgba(201,168,76,0.12),transparent);opacity:0;transition:opacity 0.3s;}
+  .analyse-btn:hover::before{opacity:1;}
+  .analyse-btn:hover{border-color:var(--gold);}
+  .analyse-btn:disabled{opacity:0.22;cursor:not-allowed;}
+  .btn-inner{position:relative;z-index:1;}
+
+  .note-card{background:rgba(201,168,76,0.03);border:1px solid var(--gold-dim);border-radius:3px;padding:14px 16px;font-size:10px;color:var(--gold-dim);line-height:1.8;}
+  .note-card a{color:var(--gold-light);text-decoration:none;}
+  .note-card a:hover{text-decoration:underline;}
+  .free-note{background:rgba(46,125,79,0.08);border:1px solid var(--green);border-radius:3px;padding:12px 16px;font-size:10px;color:#4db896;line-height:1.8;}
+
+  /* RIGHT */
+  .right-panel{padding:36px 44px;display:flex;flex-direction:column;gap:26px;overflow-y:auto;}
+  .empty-state{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;opacity:0.35;}
+  .empty-text{font-family:'Cormorant Garamond',serif;font-size:19px;font-weight:300;font-style:italic;color:var(--text-dim);text-align:center;line-height:1.7;}
+
+  .loader{display:none;flex-direction:column;align-items:center;justify-content:center;gap:22px;flex:1;min-height:360px;}
+  .loader.active{display:flex;}
+  .loader-gem{animation:spin 3s linear infinite;}
+  @keyframes spin{0%{transform:rotate(0deg);filter:drop-shadow(0 0 6px rgba(201,168,76,0.25))}50%{transform:rotate(180deg);filter:drop-shadow(0 0 14px rgba(201,168,76,0.55))}100%{transform:rotate(360deg);filter:drop-shadow(0 0 6px rgba(201,168,76,0.25))}}
+  .loader-status{font-size:10px;letter-spacing:0.22em;text-transform:uppercase;color:var(--text-dim);text-align:center;}
+  .loader-dots::after{content:'';animation:dots 1.5s steps(4,end) infinite;}
+  @keyframes dots{0%,20%{content:''}40%{content:'.'}60%{content:'..'}80%,100%{content:'...'}}
+
+  .results{display:flex;flex-direction:column;gap:22px;animation:fadeUp 0.5s ease;}
+  @keyframes fadeUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+
+  .stone-header{display:flex;align-items:flex-start;justify-content:space-between;padding-bottom:22px;border-bottom:1px solid var(--border);}
+  .stone-name{font-family:'Cormorant Garamond',serif;font-size:34px;font-weight:300;letter-spacing:0.04em;color:var(--gold-light);line-height:1;}
+  .stone-meta{font-size:11px;color:var(--text-dim);margin-top:7px;letter-spacing:0.07em;max-width:420px;line-height:1.6;}
+  .yield-badge{text-align:right;}
+  .yield-number{font-family:'Cormorant Garamond',serif;font-size:46px;font-weight:300;color:var(--emerald);line-height:1;}
+  .yield-label{font-size:9px;letter-spacing:0.22em;text-transform:uppercase;color:var(--text-dim);margin-top:3px;}
+
+  .metrics-row{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;}
+  .metric-card{background:var(--card);border:1px solid var(--border);border-radius:3px;padding:16px 14px;position:relative;overflow:hidden;}
+  .metric-card::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;background:linear-gradient(90deg,var(--gold-dim),transparent);}
+  .metric-value{font-family:'Cormorant Garamond',serif;font-size:26px;font-weight:300;color:var(--text);line-height:1;}
+  .metric-name{font-size:9px;letter-spacing:0.18em;text-transform:uppercase;color:var(--text-muted);margin-top:7px;}
+
+  .diagram-section{background:var(--card);border:1px solid var(--border);border-radius:3px;padding:28px;}
+  .section-title{font-size:9px;letter-spacing:0.25em;text-transform:uppercase;color:var(--gold-dim);margin-bottom:20px;padding-bottom:12px;border-bottom:1px solid var(--border);}
+  .diagram-layout{display:grid;grid-template-columns:1fr 300px;gap:28px;align-items:start;}
+  #cutCanvas{width:100%;display:block;border-radius:2px;}
+
+  .cut-params{display:flex;flex-direction:column;}
+  .cut-param{display:flex;justify-content:space-between;align-items:flex-start;padding:11px 0;border-bottom:1px solid var(--border);gap:12px;}
+  .cut-param:last-child{border-bottom:none;}
+  .cut-param-name{font-size:10px;letter-spacing:0.12em;text-transform:uppercase;color:var(--text-dim);white-space:nowrap;}
+  .cut-param-value{font-family:'Cormorant Garamond',serif;font-size:19px;font-weight:400;color:var(--gold-light);text-align:right;}
+
+  .compare-section{background:var(--card);border:1px solid var(--border);border-radius:3px;padding:24px;}
+  .compare-row{display:grid;grid-template-columns:130px 1fr 55px;align-items:center;gap:16px;margin-bottom:12px;}
+  .compare-label{font-size:10px;letter-spacing:0.1em;text-transform:uppercase;color:var(--text-dim);}
+  .compare-bar-track{height:7px;background:var(--border);border-radius:4px;overflow:hidden;}
+  .compare-bar-fill{height:100%;border-radius:4px;transition:width 1.2s ease;}
+  .bar-ai{background:linear-gradient(90deg,var(--gold-dim),var(--gold-light));}
+  .bar-manual{background:linear-gradient(90deg,var(--ice-dim),var(--ice));}
+  .compare-pct{font-family:'Cormorant Garamond',serif;font-size:17px;color:var(--text);text-align:right;}
+
+  .analysis-card{background:var(--card);border:1px solid var(--border);border-left:3px solid var(--gold-dim);border-radius:3px;padding:24px;}
+  .analysis-text{font-family:'Cormorant Garamond',serif;font-size:17px;font-weight:300;line-height:1.95;color:var(--text);white-space:pre-wrap;}
+  .error-card{background:rgba(224,90,90,0.06);border:1px solid var(--ruby);border-radius:3px;padding:20px 24px;color:var(--ruby);font-size:12px;line-height:1.8;}
+</style>
+</head>
+<body>
+<div class="grid-bg"></div>
+
+<header>
+  <div class="logo">
+    <svg width="24" height="24" viewBox="0 0 40 40" fill="none">
+      <polygon points="20,2 36,14 30,38 10,38 4,14" fill="none" stroke="#c9a84c" stroke-width="1.5"/>
+      <polygon points="20,2 36,14 20,18 4,14" fill="rgba(201,168,76,0.2)" stroke="#c9a84c" stroke-width="1"/>
+    </svg>
+    <span class="logo-name">GemMind</span>
+    <span class="logo-sub">AI Cut Optimiser</span>
+  </div>
+  <div class="api-area">
+    <span class="free-badge">✓ Free API</span>
+    <span class="api-label">Google Gemini API Key</span>
+    <input type="password" class="api-input" id="apiKey" placeholder="AIza…">
+    <select class="api-input" id="geminiModel" style="width:190px;cursor:pointer;">
+      <option value="gemini-2.5-flash">2.5 Flash (current free)</option>
+      <option value="gemini-2.5-flash-preview-05-20">2.5 Flash Preview</option>
+      <option value="gemini-1.5-flash">1.5 Flash</option>
+      <option value="gemini-1.5-flash-8b">1.5 Flash 8B</option>
+    </select>
+    <button id="detectBtn" style="background:transparent;border:1px solid #3a6578;color:#a8d4e6;font-family:DM Mono,monospace;font-size:9px;letter-spacing:0.15em;text-transform:uppercase;padding:7px 12px;cursor:pointer;border-radius:2px;white-space:nowrap;" onclick="detectModels()">Auto-detect</button>
+  </div>
+</header>
+
+<main>
+  <div class="left-panel">
+    <div>
+      <div class="panel-label">Rough Stone Image</div>
+      <div class="upload-zone" id="uploadZone">
+        <input type="file" id="fileInput" accept="image/*">
+        <svg width="44" height="44" viewBox="0 0 60 60" fill="none">
+          <polygon points="30,4 54,20 46,56 14,56 6,20" fill="none" stroke="#c9a84c" stroke-width="1.5"/>
+          <polygon points="30,4 54,20 30,28 6,20" fill="rgba(201,168,76,0.12)" stroke="#c9a84c" stroke-width="1"/>
+        </svg>
+        <div class="upload-text"><strong>Drop rough stone image here</strong>click to browse<br><span style="opacity:0.5">JPG · PNG · WEBP</span></div>
+        <div class="upload-overlay"></div>
+        <span class="image-label" id="imageLabel">Stone loaded</span>
+      </div>
+    </div>
+
+    <div>
+      <div class="panel-label">Parameters</div>
+      <div class="params-grid">
+        <div class="param-field"><span class="param-label">Stone Type</span>
+          <select class="param-input" id="stoneType">
+            <option value="diamond">Diamond</option><option value="ruby">Ruby</option>
+            <option value="emerald">Emerald</option><option value="sapphire">Sapphire</option>
+            <option value="other gemstone">Other Gem</option>
+          </select></div>
+        <div class="param-field"><span class="param-label">Rough Weight</span>
+          <input type="text" class="param-input" id="roughWeight" placeholder="e.g. 3.2 ct"></div>
+        <div class="param-field"><span class="param-label">Rough Shape</span>
+          <select class="param-input" id="roughShape">
+            <option value="octahedron">Octahedron</option><option value="macle (twinned crystal)">Macle</option>
+            <option value="dodecahedron">Dodecahedron</option><option value="irregular">Irregular</option>
+            <option value="flat/tabular">Flat / Tabular</option>
+          </select></div>
+        <div class="param-field"><span class="param-label">Target Cut</span>
+          <select class="param-input" id="targetCut">
+            <option value="round brilliant">Round Brilliant</option><option value="princess">Princess</option>
+            <option value="oval brilliant">Oval</option><option value="cushion brilliant">Cushion</option>
+            <option value="emerald (step cut)">Emerald Cut</option><option value="pear brilliant">Pear</option>
+            <option value="marquise">Marquise</option><option value="radiant">Radiant</option>
+          </select></div>
+        <div class="param-field full"><span class="param-label">Notes (optional)</span>
+          <input type="text" class="param-input" id="notes" placeholder="visible inclusion, colour zone…"></div>
+      </div>
+    </div>
+
+    <button class="analyse-btn" id="analyseBtn" disabled>
+      <span class="btn-inner">Analyse &amp; Optimise Cut</span>
+    </button>
+
+    <div class="free-note">
+      ✅ <strong>100% Free.</strong> Get your free API key at<br>
+      <strong>aistudio.google.com</strong> → Sign in with Gmail → Get API Key.<br>
+      No credit card. No billing. Instant key.
+    </div>
+
+    <div class="note-card">
+      Default model is <strong>gemini-2.5-flash</strong> (current free tier). Click <strong>Auto-detect</strong> after entering your key to see exactly which models are available for your account. For best results use natural daylight photography.
+    </div>
+  </div>
+
+  <div class="right-panel">
+    <div class="empty-state" id="emptyState">
+      <svg width="72" height="72" viewBox="0 0 80 80" fill="none">
+        <polygon points="40,5 72,22 62,75 18,75 8,22" fill="none" stroke="#c9a84c" stroke-width="1"/>
+        <polygon points="40,5 72,22 40,34 8,22" fill="rgba(201,168,76,0.07)" stroke="#c9a84c" stroke-width="0.5"/>
+        <line x1="40" y1="5" x2="40" y2="75" stroke="#c9a84c" stroke-width="0.4" opacity="0.3"/>
+        <line x1="8" y1="22" x2="72" y2="22" stroke="#c9a84c" stroke-width="0.4" opacity="0.3"/>
+      </svg>
+      <div class="empty-text">Get your free Gemini API key,<br>upload a rough stone image,<br>and click Analyse</div>
+    </div>
+
+    <div class="loader" id="loader">
+      <svg class="loader-gem" width="56" height="56" viewBox="0 0 80 80" fill="none">
+        <polygon points="40,4 72,22 62,76 18,76 8,22" fill="none" stroke="#c9a84c" stroke-width="1.5"/>
+        <polygon points="40,4 72,22 40,34 8,22" fill="rgba(201,168,76,0.22)" stroke="#c9a84c" stroke-width="1"/>
+        <polygon points="40,34 72,22 62,76 18,76 8,22" fill="rgba(201,168,76,0.06)"/>
+      </svg>
+      <div class="loader-status">
+        <div id="loaderMsg">Analysing crystal structure</div>
+        <div class="loader-dots"></div>
+      </div>
+    </div>
+
+    <div class="results" id="results" style="display:none"></div>
+  </div>
+</main>
+
+<script>
+const uploadZone  = document.getElementById('uploadZone');
+const fileInput   = document.getElementById('fileInput');
+const analyseBtn  = document.getElementById('analyseBtn');
+const emptyState  = document.getElementById('emptyState');
+const loader      = document.getElementById('loader');
+const resultsDiv  = document.getElementById('results');
+const loaderMsg   = document.getElementById('loaderMsg');
+const apiKeyInput = document.getElementById('apiKey');
+
+let imgB64=null, imgMime=null;
+
+function checkReady(){
+  analyseBtn.disabled = !(imgB64 && apiKeyInput.value.trim().length > 10);
+}
+apiKeyInput.addEventListener('input', checkReady);
+
+// ── Upload ──────────────────────────────────────────────────────────────────
+uploadZone.addEventListener('click', ()=>fileInput.click());
+uploadZone.addEventListener('dragover', e=>{e.preventDefault();uploadZone.classList.add('drag-over');});
+uploadZone.addEventListener('dragleave', ()=>uploadZone.classList.remove('drag-over'));
+uploadZone.addEventListener('drop', e=>{e.preventDefault();uploadZone.classList.remove('drag-over');if(e.dataTransfer.files[0])handleFile(e.dataTransfer.files[0]);});
+fileInput.addEventListener('change', e=>{if(e.target.files[0])handleFile(e.target.files[0]);});
+
+function handleFile(file){
+  if(!file.type.startsWith('image/'))return;
+  imgMime=file.type;
+  const r=new FileReader();
+  r.onload=ev=>{
+    imgB64=ev.target.result.split(',')[1];
+    let img=uploadZone.querySelector('img');
+    if(!img){img=document.createElement('img');uploadZone.prepend(img);}
+    img.src=ev.target.result;
+    uploadZone.classList.add('has-image');
+    const sv=uploadZone.querySelector('svg');if(sv)sv.style.display='none';
+    uploadZone.querySelector('.upload-text').style.display='none';
+    document.getElementById('imageLabel').textContent=file.name;
+    checkReady();
+  };
+  r.readAsDataURL(file);
+}
+
+// ── Loader messages ─────────────────────────────────────────────────────────
+const MSGS=['Analysing crystal structure','Mapping inclusion zones','Calculating yield vectors','Modelling cut orientations','Optimising table geometry','Computing pavilion angles','Generating recommendations'];
+let mI=0,mT;
+function startLoader(){mI=0;loaderMsg.textContent=MSGS[0];mT=setInterval(()=>{mI=(mI+1)%MSGS.length;loaderMsg.textContent=MSGS[mI];},2000);}
+function stopLoader(){clearInterval(mT);}
+
+// ── GIA-STANDARD CROSS-SECTION DIAGRAM ─────────────────────────────────────
+// Real gemological geometry: crown height = tan(crownAngle)*(gR-tableR)
+// Pavilion depth = tan(pavilionAngle)*gR
+// All dimensions expressed as % of girdle diameter (industry standard)
+function drawDiamond(canvas, cutStyle, tableP, depthP, crownAngDeg, pavAngDeg){
+  const DPR=window.devicePixelRatio||1;
+  const W=700,H=580;
+  canvas.width=W*DPR; canvas.height=H*DPR;
+  canvas.style.width=W+'px'; canvas.style.height=H+'px';
+  const ctx=canvas.getContext('2d');
+  ctx.scale(DPR,DPR);
+
+  // Colours
+  const gold='#c9a84c', goldB='#e8c97a';
+  const goldDim='rgba(201,168,76,0.38)', goldFaint='rgba(201,168,76,0.11)';
+  const iceLine='rgba(168,212,230,0.82)', iceFaint='rgba(168,212,230,0.18)';
+  const leader='rgba(201,168,76,0.4)', annot='rgba(201,168,76,0.72)', annoBlue='rgba(168,212,230,0.65)';
+
+  const ln=(x1,y1,x2,y2,c,w=1)=>{ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.strokeStyle=c;ctx.lineWidth=w;ctx.stroke();};
+  const poly=(pts,fc,sc,sw=2.2)=>{
+    ctx.beginPath();ctx.moveTo(pts[0][0],pts[0][1]);pts.slice(1).forEach(p=>ctx.lineTo(p[0],p[1]));ctx.closePath();
+    if(fc){ctx.fillStyle=fc;ctx.fill();}
+    if(sc){ctx.strokeStyle=sc;ctx.lineWidth=sw;ctx.stroke();}
+  };
+  const arrowH=(x,y,dir)=>{
+    const s=5;ctx.beginPath();
+    if(dir==='L'){ctx.moveTo(x,y);ctx.lineTo(x+s*1.7,y-s);ctx.lineTo(x+s*1.7,y+s);}
+    else{ctx.moveTo(x,y);ctx.lineTo(x-s*1.7,y-s);ctx.lineTo(x-s*1.7,y+s);}
+    ctx.closePath();ctx.fillStyle=leader;ctx.fill();
+  };
+  const arrowV=(x,y,dir)=>{
+    const s=5;ctx.beginPath();
+    if(dir==='U'){ctx.moveTo(x,y);ctx.lineTo(x-s,y+s*1.7);ctx.lineTo(x+s,y+s*1.7);}
+    else{ctx.moveTo(x,y);ctx.lineTo(x-s,y-s*1.7);ctx.lineTo(x+s,y-s*1.7);}
+    ctx.closePath();ctx.fillStyle=leader;ctx.fill();
+  };
+
+  // Background + grid
+  ctx.fillStyle='#131820';ctx.fillRect(0,0,W,H);
+  ctx.strokeStyle='rgba(201,168,76,0.03)';ctx.lineWidth=1;
+  for(let x=0;x<W;x+=40){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke();}
+  for(let y=0;y<H;y+=40){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke();}
+
+  // ── Geometry ──────────────────────────────────────────────────────────────
+  const cx=W*0.44;
+  const gR=190;  // girdle radius in px
+  const tF=(tableP||57)/100;
+  const cAng=((crownAngDeg)||34.5)*Math.PI/180;
+  const pAng=((pavAngDeg)||40.75)*Math.PI/180;
+
+  const tableR=gR*tF;
+  const crownH=Math.tan(cAng)*(gR-tableR);
+  const pavH=Math.tan(pAng)*gR;
+  const girdleH=gR*0.028;
+
+  // Scale to fit canvas height (with margins)
+  const topM=58, botM=48;
+  const usableH=H-topM-botM;
+  const totalH=crownH+girdleH+pavH;
+  const sc=usableH/totalH;
+
+  const sR=gR*sc, sTR=tableR*sc, sCH=crownH*sc, sPH=pavH*sc, sGH=girdleH*sc;
+
+  const gTopY=topM+sCH;
+  const gBotY=gTopY+sGH;
+  const tableY=topM;
+  const culetY=gBotY+sPH;
+
+  // ── Crown ──────────────────────────────────────────────────────────────────
+  const cPts=[[cx-sTR,tableY],[cx+sTR,tableY],[cx+sR,gTopY],[cx-sR,gTopY]];
+  const cG=ctx.createLinearGradient(cx,tableY,cx,gTopY);
+  cG.addColorStop(0,'rgba(201,168,76,0.22)');cG.addColorStop(1,'rgba(201,168,76,0.07)');
+  poly(cPts,cG,gold);
+
+  // Crown facet lines
+  const cmY=tableY+sCH*0.5;
+  [0.28,0.58,0.82].forEach(f=>{ln(cx-sR*f,gTopY,cx,cmY,goldFaint,0.9);ln(cx+sR*f,gTopY,cx,cmY,goldFaint,0.9);});
+  ln(cx-sTR,tableY,cx-sR,gTopY,goldDim,1);ln(cx+sTR,tableY,cx+sR,gTopY,goldDim,1);
+  ln(cx-sTR,tableY,cx-sR*0.55,gTopY,goldFaint,0.7);ln(cx+sTR,tableY,cx+sR*0.55,gTopY,goldFaint,0.7);
+  ln(cx-sTR,tableY,cx,cmY,goldFaint,0.7);ln(cx+sTR,tableY,cx,cmY,goldFaint,0.7);
+  ln(cx-sR*0.28,gTopY,cx,tableY+sCH*0.15,goldFaint,0.6);ln(cx+sR*0.28,gTopY,cx,tableY+sCH*0.15,goldFaint,0.6);
+
+  // ── Table ──────────────────────────────────────────────────────────────────
+  const tG=ctx.createLinearGradient(cx-sTR,tableY,cx+sTR,tableY);
+  tG.addColorStop(0,'rgba(168,212,230,0.06)');tG.addColorStop(0.5,'rgba(168,212,230,0.28)');tG.addColorStop(1,'rgba(168,212,230,0.06)');
+  ctx.fillStyle=tG;ctx.fillRect(cx-sTR,tableY-1,sTR*2,4);
+  ln(cx-sTR,tableY,cx+sTR,tableY,iceLine,3.5);
+  ctx.fillStyle='rgba(168,212,230,0.38)';ctx.font='italic 11px Cormorant Garamond,serif';ctx.textAlign='center';
+  ctx.fillText('TABLE',cx,tableY+16);
+
+  // ── Girdle ─────────────────────────────────────────────────────────────────
+  poly([[cx-sR,gTopY],[cx+sR,gTopY],[cx+sR,gBotY],[cx-sR,gBotY]],'rgba(201,168,76,0.36)',null);
+  ln(cx-sR,gTopY,cx+sR,gTopY,goldB,2);ln(cx-sR,gBotY,cx+sR,gBotY,gold,1.4);
+  for(let i=-7;i<=7;i++){const gx=cx+i*(sR/7.5);ln(gx,gTopY,gx,gBotY,'rgba(201,168,76,0.3)',0.7);}
+
+  // ── Pavilion ───────────────────────────────────────────────────────────────
+  const pPts=[[cx-sR,gBotY],[cx+sR,gBotY],[cx,culetY]];
+  const pG=ctx.createLinearGradient(cx,gBotY,cx,culetY);
+  pG.addColorStop(0,'rgba(168,212,230,0.13)');pG.addColorStop(1,'rgba(201,168,76,0.03)');
+  poly(pPts,pG,gold);
+  [0.22,0.48,0.74].forEach(f=>{ln(cx-sR*f,gBotY,cx,culetY,goldDim,1);ln(cx+sR*f,gBotY,cx,culetY,goldDim,1);});
+  ln(cx-sR*0.11,gBotY,cx,culetY,iceFaint,1.4);ln(cx+sR*0.11,gBotY,cx,culetY,iceFaint,1.4);
+  ln(cx-sR,gBotY,cx-sR*0.48,gBotY+sPH*0.55,goldFaint,0.7);ln(cx+sR,gBotY,cx+sR*0.48,gBotY+sPH*0.55,goldFaint,0.7);
+
+  // ── Culet ──────────────────────────────────────────────────────────────────
+  ctx.beginPath();ctx.arc(cx,culetY,5,0,Math.PI*2);ctx.fillStyle=goldB;ctx.fill();
+  ctx.beginPath();ctx.arc(cx,culetY,9,0,Math.PI*2);ctx.strokeStyle='rgba(201,168,76,0.3)';ctx.lineWidth=1;ctx.stroke();
+
+  // ── Centre axis dashed ─────────────────────────────────────────────────────
+  ctx.setLineDash([5,6]);ln(cx,tableY-18,cx,culetY+18,'rgba(201,168,76,0.15)',0.8);ctx.setLineDash([]);
+
+  // ── DIMENSION LEADERS ─────────────────────────────────────────────────────
+  const R1=cx+sR+30, R2=cx+sR+82;
+  const f10='10px DM Mono,monospace', f11b='bold 11px DM Mono,monospace';
+
+  // helper: vertical leader
+  const vLead=(lx,y1,y2,label,col,bold)=>{
+    ln(cx+sR+3,y1,lx,y1,col,0.6);ln(cx+sR+3,y2,lx,y2,col,0.6);
+    ln(lx,y1,lx,y2,col,1.2);arrowV(lx,y1,'U');arrowV(lx,y2,'D');
+    ctx.fillStyle=col;ctx.font=bold?f11b:f10;ctx.textAlign='left';
+    ctx.fillText(label,lx+9,(y1+y2)/2+4);
+  };
+
+  vLead(R1,tableY,gTopY,`CROWN  ${Math.round(sCH/(sCH+sPH)*100)}%`,goldDim,false);
+  vLead(R1,gBotY,culetY,`PAVILION  ${Math.round(sPH/(sCH+sPH)*100)}%`,goldDim,false);
+  vLead(R2+8,tableY,culetY,`DEPTH  ${depthP}%`,annot,true);
+
+  // Table width leader
+  const tLY=tableY-26;
+  ln(cx-sTR,tableY,cx-sTR,tLY,leader,0.6);ln(cx+sTR,tableY,cx+sTR,tLY,leader,0.6);
+  ln(cx-sTR,tLY,cx+sTR,tLY,leader,1.2);arrowH(cx-sTR,tLY,'R');arrowH(cx+sTR,tLY,'L');
+  ctx.fillStyle=annot;ctx.font=f11b;ctx.textAlign='center';ctx.fillText(`TABLE  ${tableP}%`,cx,tLY-9);
+
+  // Girdle diameter dashed
+  const gdY=gTopY-12;
+  ln(cx-sR,gTopY,cx-sR,gdY,leader,0.5);ln(cx+sR,gTopY,cx+sR,gdY,leader,0.5);
+  ctx.setLineDash([3,5]);ln(cx-sR,gdY,cx+sR,gdY,'rgba(201,168,76,0.28)',0.7);ctx.setLineDash([]);
+  ctx.fillStyle='rgba(201,168,76,0.3)';ctx.font=f10;ctx.textAlign='center';ctx.fillText('DIAMETER  100%',cx,gdY-5);
+
+  // Angle labels left
+  ctx.fillStyle=annoBlue;ctx.font=f10;ctx.textAlign='right';
+  ctx.fillText(`crown  ${crownAngDeg||34.5}°`,cx-sR-14,gTopY-sCH*0.42);
+  ctx.fillText(`pavilion  ${pavAngDeg||40.75}°`,cx-sR-14,gBotY+sPH*0.42);
+  ctx.strokeStyle='rgba(168,212,230,0.18)';ctx.lineWidth=1;
+  ctx.beginPath();ctx.arc(cx-sR,gTopY,28,-Math.PI,-Math.PI+cAng*1.5);ctx.stroke();
+  ctx.beginPath();ctx.arc(cx-sR,gBotY,28,Math.PI,Math.PI-pAng*1.4,true);ctx.stroke();
+
+  // GIRDLE label
+  ctx.fillStyle=goldB;ctx.font=f10;ctx.textAlign='right';
+  ctx.fillText('GIRDLE',cx-sR-18,(gTopY+gBotY)/2+4);
+  ln(cx-sR-3,(gTopY+gBotY)/2,cx-sR-17,(gTopY+gBotY)/2,'rgba(201,168,76,0.3)',0.7);
+
+  // CULET label
+  ctx.fillStyle=goldDim;ctx.font=f10;ctx.textAlign='center';ctx.fillText('CULET',cx,culetY+23);
+
+  // Cut style footer
+  ctx.fillStyle='rgba(201,168,76,0.28)';ctx.font='300 15px Cormorant Garamond,serif';ctx.textAlign='center';
+  ctx.fillText(cutStyle.toUpperCase()+'  ·  PROFILE CROSS-SECTION',cx,H-16);
+}
+
+// ── ANALYSE ─────────────────────────────────────────────────────────────────
+analyseBtn.addEventListener('click', async()=>{
+  if(!imgB64)return;
+  const apiKey=apiKeyInput.value.trim();
+  if(!apiKey){alert('Please enter your Google Gemini API key above.\nGet one free at aistudio.google.com');return;}
+
+  emptyState.style.display='none';resultsDiv.style.display='none';
+  loader.classList.add('active');analyseBtn.disabled=true;startLoader();
+
+  const stoneType=document.getElementById('stoneType').value;
+  const roughWt=document.getElementById('roughWeight').value||'unknown weight';
+  const roughShape=document.getElementById('roughShape').value;
+  const targetCut=document.getElementById('targetCut').value;
+  const notes=document.getElementById('notes').value;
+
+  const prompt=`You are a GIA-certified master gemologist and diamond cutter with 30 years experience. Examine this photograph of a rough ${stoneType}.
+
+User parameters:
+- Rough shape: ${roughShape}
+- Rough weight: ${roughWt}  
+- Target cut: ${targetCut}
+- Notes: ${notes||'none'}
+
+Carefully examine the image: crystal proportions, visible inclusions/feathers/clouds/colour zones, cleavage planes, optimal table orientation.
+
+Return ONLY a raw JSON object. No markdown. No code fences. No explanation. Start with { and end with }.
+
+Keys required (keep values SHORT — max 20 words per string field):
+stoneName, stoneDescription, recommendedCutStyle, orientation, tablePercent (integer), depthPercent (integer), crownAngle (number), pavilionAngle (number), girdleThickness, culet, estimatedYieldPercent (integer), estimatedPolishedWeight, expectedClarity, expectedColour, inclusionNotes, cutRationale (max 3 sentences), alternativeCut (1 sentence), manualYieldEstimate (integer), valueUplift`;
+
+  // Gemini API endpoint — model selected by user
+  const model = document.getElementById('geminiModel').value;
+  const url=`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+  console.log('Using model:', model);
+
+  try{
+    const resp=await fetch(url,{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({
+        contents:[{
+          parts:[
+            {inline_data:{mime_type:imgMime,data:imgB64}},
+            {text:prompt}
+          ]
+        }],
+        generationConfig:{temperature:0.4,maxOutputTokens:4096}
+      })
+    });
+
+    stopLoader();loader.classList.remove('active');
+    analyseBtn.disabled=false;checkReady();
+
+    const data=await resp.json();
+
+    // Handle API errors
+    if(data.error){
+      showError(`Gemini API Error ${data.error.code}: ${data.error.message}\n\nCheck your API key is correct and was copied fully from aistudio.google.com`);
+      return;
+    }
+
+    // Extract text from Gemini response structure
+    const raw=data?.candidates?.[0]?.content?.parts?.[0]?.text||'';
+    console.log('FULL RAW RESPONSE:', raw);
+    console.log('FINISH REASON:', data?.candidates?.[0]?.finishReason);
+    console.log('TOKEN COUNT:', data?.usageMetadata);
+    if(!raw){showError('Gemini returned an empty response. Please try again.');return;}
+
+    let r;
+    try{
+      const cleaned = raw.replace(/```json|```/g,'').trim();
+      // Find the outermost { } by tracking brace depth
+      let start = cleaned.indexOf('{');
+      if(start === -1) throw new Error('No JSON object found');
+      let depth = 0, end = -1;
+      for(let i = start; i < cleaned.length; i++){
+        if(cleaned[i]==='{') depth++;
+        else if(cleaned[i]==='}'){
+          depth--;
+          if(depth===0){ end=i; break; }
+        }
+      }
+      if(end===-1){
+        // JSON was cut off — try to repair by closing open braces/strings
+        let partial = cleaned.slice(start);
+        // Remove trailing incomplete key-value pair (ends mid-string or mid-value)
+        partial = partial.replace(/,\s*"[^"]*"\s*:\s*"[^"]*$/, '');  // cut incomplete string value
+        partial = partial.replace(/,\s*"[^"]*"\s*:\s*[^,}]*$/, '');   // cut incomplete non-string value
+        partial = partial.replace(/,\s*"[^"]*"\s*$/, '');              // cut dangling key
+        // Count unclosed braces and close them
+        let opens = (partial.match(/{/g)||[]).length - (partial.match(/}/g)||[]).length;
+        partial += '}'.repeat(Math.max(opens,1));
+        r = JSON.parse(partial);
+      } else {
+        r = JSON.parse(cleaned.slice(start, end+1));
+      }
+    }catch(e){
+      console.error('Parse error:', e);
+      showError('Could not parse AI response. Please try again.\n\nRaw response preview:\n'+raw.substring(0,300));
+      return;
+    }
+    renderResults(r);
+
+  }catch(err){
+    stopLoader();loader.classList.remove('active');
+    analyseBtn.disabled=false;checkReady();
+    showError(`Network error: ${err.message}\n\nMake sure you are connected to the internet.\nVerify your API key at aistudio.google.com`);
+  }
+});
+
+function showError(msg){
+  emptyState.style.display='none';
+  resultsDiv.style.display='flex';
+  resultsDiv.innerHTML=`<div class="error-card">⚠  ${msg.replace(/\n/g,'<br>')}</div>`;
+}
+
+function renderResults(r){
+  const aiY=r.estimatedYieldPercent||48;
+  const manY=r.manualYieldEstimate||38;
+  const tP=r.tablePercent||57;
+  const dP=r.depthPercent||62;
+  const cA=parseFloat(r.crownAngle)||34.5;
+  const pA=parseFloat(r.pavilionAngle)||40.75;
+
+  resultsDiv.innerHTML=`
+    <div class="stone-header">
+      <div>
+        <div class="stone-name">${r.stoneName||'Rough Stone'}</div>
+        <div class="stone-meta">${r.stoneDescription||''}</div>
+      </div>
+      <div class="yield-badge">
+        <div class="yield-number">${aiY}%</div>
+        <div class="yield-label">AI Yield Estimate</div>
+      </div>
+    </div>
+    <div class="metrics-row">
+      <div class="metric-card"><div class="metric-value">${r.estimatedPolishedWeight||'—'}</div><div class="metric-name">Polished Weight</div></div>
+      <div class="metric-card"><div class="metric-value">${r.expectedClarity||'—'}</div><div class="metric-name">Predicted Clarity</div></div>
+      <div class="metric-card"><div class="metric-value">${r.expectedColour||'—'}</div><div class="metric-name">Predicted Colour</div></div>
+      <div class="metric-card"><div class="metric-value" style="color:var(--emerald)">${r.valueUplift||'—'}</div><div class="metric-name">Value vs Manual</div></div>
+    </div>
+    <div class="diagram-section">
+      <div class="section-title">Recommended Cut — GIA-Standard Profile Cross-Section · ${r.recommendedCutStyle||'Round Brilliant'}</div>
+      <div class="diagram-layout">
+        <canvas id="cutCanvas"></canvas>
+        <div class="cut-params">
+          <div class="cut-param"><span class="cut-param-name">Cut Style</span><span class="cut-param-value">${r.recommendedCutStyle||'—'}</span></div>
+          <div class="cut-param"><span class="cut-param-name">Table %</span><span class="cut-param-value">${tP}%</span></div>
+          <div class="cut-param"><span class="cut-param-name">Depth %</span><span class="cut-param-value">${dP}%</span></div>
+          <div class="cut-param"><span class="cut-param-name">Crown Angle</span><span class="cut-param-value">${cA}°</span></div>
+          <div class="cut-param"><span class="cut-param-name">Pavilion Angle</span><span class="cut-param-value">${pA}°</span></div>
+          <div class="cut-param"><span class="cut-param-name">Girdle</span><span class="cut-param-value">${r.girdleThickness||'—'}</span></div>
+          <div class="cut-param"><span class="cut-param-name">Culet</span><span class="cut-param-value">${r.culet||'—'}</span></div>
+          <div class="cut-param"><span class="cut-param-name">Orientation</span><span class="cut-param-value" style="font-size:14px;line-height:1.5;text-align:right;max-width:210px">${r.orientation||'—'}</span></div>
+        </div>
+      </div>
+    </div>
+    
+    <div class="analysis-card">
+      <div class="section-title" style="margin-bottom:14px">AI Cut Rationale</div>
+      <div class="analysis-text">${r.cutRationale||''}
+
+${r.inclusionNotes?'⬡  Inclusion Analysis: '+r.inclusionNotes:''}
+
+${r.alternativeCut?'◇  Alternative Option: '+r.alternativeCut:''}</div>
+    </div>`;
+
+  resultsDiv.style.display='flex';
+  requestAnimationFrame(()=>{
+    const cv=document.getElementById('cutCanvas');
+    if(cv)drawDiamond(cv,r.recommendedCutStyle||'Round Brilliant',tP,dP,cA,pA);
+  });
+}
+
+// ── AUTO-DETECT available models for this API key ──────────────────────────
+async function detectModels() {
+  const apiKey = document.getElementById('apiKey').value.trim();
+  if (!apiKey) { alert('Enter your API key first.'); return; }
+  const btn = document.getElementById('detectBtn');
+  const sel = document.getElementById('geminiModel');
+  btn.textContent = 'Detecting...';
+  btn.disabled = true;
+  try {
+    const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${apiKey}`);
+    const data = await resp.json();
+    if (data.error) { alert('API Error: ' + data.error.message); btn.textContent='Auto-detect'; btn.disabled=false; return; }
+    // Filter to vision-capable flash models only
+    const visionModels = (data.models||[])
+      .map(m => m.name.replace('models/',''))
+      .filter(n => n.includes('flash') && !n.includes('embed') && !n.includes('aqa'));
+    if (visionModels.length === 0) { alert('No flash models found for this key.'); btn.textContent='Auto-detect'; btn.disabled=false; return; }
+    // Rebuild dropdown
+    sel.innerHTML = '';
+    visionModels.forEach(m => {
+      const opt = document.createElement('option');
+      opt.value = m;
+      opt.textContent = m + (m.includes('2.5') ? ' ✓ free' : '');
+      sel.appendChild(opt);
+    });
+    // Prefer 2.5-flash if available
+    const prefer = visionModels.find(m=>m.includes('2.5-flash')) || visionModels[0];
+    sel.value = prefer;
+    btn.textContent = `✓ ${visionModels.length} found`;
+    btn.style.borderColor = '#4db896';
+    btn.style.color = '#4db896';
+  } catch(e) {
+    alert('Network error: ' + e.message);
+    btn.textContent = 'Auto-detect';
+    btn.disabled = false;
+  }
+}
+</script>
+</body>
+</html>
